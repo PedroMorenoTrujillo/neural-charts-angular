@@ -1,4 +1,5 @@
-import {afterNextRender,computed,contentChild,DestroyRef,Directive,effect,ElementRef,inject,input,output,signal,viewChild,ViewContainerRef} from '@angular/core';
+import {isPlatformBrowser} from '@angular/common';
+import {afterNextRender,computed,contentChild,DestroyRef,Directive,effect,ElementRef,inject,input,output,PLATFORM_ID,signal,viewChild,ViewContainerRef} from '@angular/core';
 import type {TemplateRef} from '@angular/core';
 import type {OutputEmitterRef} from '@angular/core';
 import {describeChartData,exportChartCsv,formatChartTitle,validateChartContent} from '@neural-charts/web';
@@ -18,7 +19,9 @@ export const CHART_TEMPLATE=`
     <div #surface></div>
     <section data-nc-ssr [hidden]="mounted()" [attr.aria-label]="serverTitle()" [attr.dir]="options().direction || 'ltr'" [attr.lang]="options().locale ?? 'en'">
       <div [style.overflow-x]="options().appearance?.minPlotWidth ? 'auto' : null">
-        <nc-static-svg [serialized]="serverSvg()" />
+        @if (serverSvg(); as svg) {
+          <nc-static-svg [serialized]="svg" />
+        }
       </div>
       <h2 [style.text-align]="options().appearance?.titleStyle?.align"
         [style.color]="options().appearance?.titleStyle?.color"
@@ -50,7 +53,15 @@ export const CHART_STYLES=':host{display:block;min-width:0}[data-nc-ssr]{font:14
 export abstract class ChartHost<T extends ChartData>{
   protected abstract readonly createController:(host:HTMLElement,data:T,options:ChartOptions,mount:ChartMountOptions)=>ChartResult<ChartController>;
   protected abstract readonly serialize:(data:T,options:ChartOptions,settings:SvgRenderOptions)=>ChartResult<string>;
-  protected readonly serverSvg=computed(()=>{const projection=this.ssrProjection();return this.serialize(projection.data,projection.options,{instanceId:this.instanceId()+'-ssr',...(projection.planningPorts?{ports:projection.planningPorts}:{}),...(projection.content!==undefined?{content:projection.content}:{})});});
+  private readonly clientOnly = isPlatformBrowser(inject(PLATFORM_ID)) &&
+    !inject<ElementRef<HTMLElement>>(ElementRef).nativeElement.querySelector(':scope > [data-nc-ssr]');
+  private readonly restoreFallback = signal(false);
+  private readonly skipClientFallback = computed(() => {
+    const data = this.data();
+    return this.clientOnly && !this.restoreFallback() && data?.type === 'gantt' &&
+      Array.isArray(data.tasks) && data.tasks.length >= 2048;
+  });
+  protected readonly serverSvg=computed(()=>{if(this.skipClientFallback())return;const projection=this.ssrProjection();return this.serialize(projection.data,projection.options,{instanceId:this.instanceId(),...(projection.planningPorts?{ports:projection.planningPorts}:{}),...(projection.content!==undefined?{content:projection.content}:{})});});
   protected readonly serverTitle=computed(()=>{const p=this.ssrProjection();return formatChartTitle(p.data,p.options,p.content);});
 
   readonly data = input.required<T>();
@@ -88,7 +99,7 @@ export abstract class ChartHost<T extends ChartData>{
   // hidden chart after the browser owner has taken over.
   private retainedProjection: Readonly<{data:T;options:ChartOptions;planningPorts:ChartPlanningPorts|undefined;content:ChartContentPorts|undefined}>|undefined;
   protected readonly ssrProjection = computed(() => this.mounted() && this.retainedProjection ? this.retainedProjection : {data:this.data(),options:this.options(),planningPorts:this.planningPorts(),content:this.contentPorts()});
-  protected readonly table = computed(() => { const {data, options} = this.ssrProjection(); return describeChartData(data, options.hiddenSeriesIds ?? [], options.locale, {offset: 0, limit: 100}); });
+  protected readonly table = computed(() => { if(this.skipClientFallback())return;const {data, options} = this.ssrProjection(); return describeChartData(data, options.hiddenSeriesIds ?? [], options.locale, {offset: 0, limit: 100}); });
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
   private readonly destroyRef = inject(DestroyRef);
   private controller: ChartController | undefined;
@@ -123,7 +134,10 @@ export abstract class ChartHost<T extends ChartData>{
       onDiagnostic: value => { if (!this.destroyRef.destroyed) this.diagnostic.emit(value); },
     });
     if(this.destroyRef.destroyed){if(result.status==='ok')result.value.destroy();return;}
-    if (result.status === 'invalid') this.diagnostic.emit(result.diagnostic);
+    if (result.status === 'invalid') {
+      this.restoreFallback.set(true);
+      this.diagnostic.emit(result.diagnostic);
+    }
     else { this.retainedProjection = this.ssrProjection(); this.controller = result.value; this.currentData = data; this.currentId = instanceId; this.currentSynchronization = synchronization; this.mounted.set(true); }
   }
 }
