@@ -3,11 +3,26 @@ import { TestBed } from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
 import { NeuralChart, NeuralCartesianChart } from './charts';
 import {StaticChart} from './server-chart';
-import {Component,Directive,DestroyRef,inject,signal} from '@angular/core';
+import {Component,Directive,DestroyRef,inject,PLATFORM_ID,signal} from '@angular/core';
 import {NeuralChartTitleTemplate,NeuralChartTooltipTemplate,NeuralChartLegendTemplate,NeuralChartAxisLabelTemplate,NeuralChartDataLabelTemplate} from '@neural-charts/angular/cartesian';
 import type { ChartData,ChartContentPorts } from '@neural-charts/web';
+import { ɵStaticSvg as StaticSvg, ɵparseSvg as parseSvg } from '@neural-charts/angular/cartesian';
 
 const data = Object.freeze({ type: 'line', axes: { x: { type: 'linear' }, y: { type: 'linear' } }, series: [{ id: 's', name: 'Source', data: [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 1, y: 2 }] }] } as const satisfies ChartData);
+it('projects local heatmap masks into a namespaced static SVG', async () => {
+  const svg = '<svg><defs><mask id="blend" maskContentUnits="objectBoundingBox"><rect width="1" height="1"/></mask></defs><rect mask="url(#blend)"/></svg>';
+  const fixture = TestBed.createComponent(StaticSvg);
+  fixture.componentRef.setInput('serialized', {status: 'ok', value: svg});
+  fixture.detectChanges();
+  await fixture.whenStable();
+  const root = fixture.nativeElement.querySelector('svg');
+  const mask = root.querySelector('defs mask');
+  expect(mask.namespaceURI).toBe('http://www.w3.org/2000/svg');
+  expect(mask.getAttribute('maskContentUnits')).toBe('objectBoundingBox');
+  expect(root.querySelector('rect[mask]').getAttribute('mask')).toBe(`url(#${mask.id})`);
+  expect(() => parseSvg('<svg><rect mask="url(external.svg)"/></svg>')).toThrow('UNSAFE_SERIALIZED_ATTRIBUTE');
+  fixture.destroy();
+});
 let createdViews=0,destroyedViews=0;
 @Directive({selector:'[contentProbe]'})
 class ContentProbe{constructor(){createdViews++;inject(DestroyRef).onDestroy(()=>destroyedViews++);}}
@@ -60,6 +75,21 @@ beforeEach(() => {
 });
 afterEach(() => { TestBed.resetTestingModule(); if (previous) Object.defineProperty(window, 'ResizeObserver', previous); else Reflect.deleteProperty(window, 'ResizeObserver');if(previousBBox)Object.defineProperty(SVGElement.prototype,'getBBox',previousBBox);else Reflect.deleteProperty(SVGElement.prototype,'getBBox'); });
 describe('NeuralChart ownership', () => {
+  it.each(['browser', 'server'])('renders the large Gantt fallback only when needed on %s', async platform => {
+    TestBed.overrideProvider(PLATFORM_ID, {useValue: platform});
+    const fixture = TestBed.createComponent(NeuralChart);
+    fixture.componentRef.setInput('data', {
+      type: 'gantt', axes: {x: {type: 'linear'}},
+      tasks: Array.from({length: 2048}, (_, i) => ({id: String(i), label: String(i), start: i, end: i + 1})),
+    } satisfies ChartData);
+    fixture.componentRef.setInput('instanceId', 'dense');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(!!fixture.nativeElement.querySelector('[data-nc-ssr] svg')).toBe(platform === 'server');
+    if (platform === 'browser') expect(fixture.nativeElement.querySelector('[data-nc-web] svg')).not.toBeNull();
+  });
+
   it('isolates fallback SVG IDs from valid live IDs and repeated projections', async () => {
     const fixture = TestBed.createComponent(IdentityHost);
     fixture.detectChanges();

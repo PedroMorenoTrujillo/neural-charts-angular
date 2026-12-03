@@ -2,7 +2,7 @@ import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, Directive, ElementRef, inject, input, Renderer2, effect } from '@angular/core';
 
 export interface SvgNode { readonly tag: string; readonly attributes: Readonly<Record<string, string>>; readonly children: SvgNode[]; text: string; }
-const tags = new Set(['svg', 'title', 'desc', 'defs', 'clipPath', 'linearGradient', 'pattern', 'stop', 'rect', 'g', 'path', 'circle', 'polygon', 'text', 'tspan']);
+const tags = new Set(['svg', 'title', 'desc', 'defs', 'clipPath', 'linearGradient', 'mask', 'pattern', 'stop', 'rect', 'g', 'path', 'circle', 'polygon', 'text', 'tspan']);
 const lastFallbackId = new WeakMap<Document, number>();
 
 export function fallbackSvgNamespace(): string {
@@ -39,6 +39,7 @@ export function parseSvg(value: string, prefix?: string): SvgNode | undefined {
         const name = match[1]!, value = match[2]!;
         if (/^on|^(?:href|src)$/i.test(name)) throw Error('UNSAFE_SERIALIZED_ATTRIBUTE');
         const decoded = decode(value);
+        if (name === 'mask' && !/^url\(#[\w.:-]+\)$/.test(decoded)) throw Error('UNSAFE_SERIALIZED_ATTRIBUTE');
         attributes[name] = prefix ? scopeReference(name, decoded, prefix) : decoded;
       }
       const node: SvgNode = { tag, attributes, children: [], text: '' };
@@ -76,6 +77,7 @@ export const SVG_TEMPLATE=`@if (tree(); as root) {
             @case ('defs') { <defs [ncSvgAttributes]="node.attributes"><ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></defs> }
             @case ('clipPath') { <clipPath [ncSvgAttributes]="node.attributes"><ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></clipPath> }
             @case ('linearGradient') { <linearGradient [ncSvgAttributes]="node.attributes"><ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></linearGradient> }
+            @case ('mask') { <mask [ncSvgAttributes]="node.attributes"><ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></mask> }
             @case ('pattern') { <pattern [ncSvgAttributes]="node.attributes"><ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></pattern> }
             @case ('stop') { <stop [ncSvgAttributes]="node.attributes" /> }
             @case ('path') { <path [ncSvgAttributes]="node.attributes" /> }
