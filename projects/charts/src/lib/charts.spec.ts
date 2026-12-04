@@ -23,6 +23,21 @@ it('projects local heatmap masks into a namespaced static SVG', async () => {
   expect(() => parseSvg('<svg><rect mask="url(external.svg)"/></svg>')).toThrow('UNSAFE_SERIALIZED_ATTRIBUTE');
   fixture.destroy();
 });
+it('projects the heatmap edge filter and its local reference in the static SVG', async () => {
+  const svg = '<svg><defs><filter id="edge"><feMorphology operator="dilate" radius="4"/><feGaussianBlur stdDeviation="2"/></filter></defs><path filter="url(#edge)"/></svg>';
+  const fixture = TestBed.createComponent(StaticSvg);
+  fixture.componentRef.setInput('serialized', {status: 'ok', value: svg});
+  fixture.detectChanges();
+  await fixture.whenStable();
+  const root = fixture.nativeElement.querySelector('svg');
+  const filter = root.querySelector('defs filter');
+  expect(filter.namespaceURI).toBe('http://www.w3.org/2000/svg');
+  expect(filter.querySelector('feMorphology').getAttribute('radius')).toBe('4');
+  expect(filter.querySelector('feGaussianBlur').getAttribute('stdDeviation')).toBe('2');
+  expect(root.querySelector('path[filter]').getAttribute('filter')).toBe(`url(#${filter.id})`);
+  expect(() => parseSvg('<svg><path filter="url(external.svg)"/></svg>')).toThrow('UNSAFE_SERIALIZED_ATTRIBUTE');
+  fixture.destroy();
+});
 let createdViews=0,destroyedViews=0;
 @Directive({selector:'[contentProbe]'})
 class ContentProbe{constructor(){createdViews++;inject(DestroyRef).onDestroy(()=>destroyedViews++);}}
