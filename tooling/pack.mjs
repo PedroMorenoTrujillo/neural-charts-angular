@@ -15,6 +15,7 @@ if (/import\s*\{[^}]*\b(?:createChart|renderChartSvg)\b[^}]*\}\s*from\s*['"]@neu
 }
 if (Object.keys(manifest.dependencies ?? {}).length || Object.keys(manifest.peerDependencies).sort().join() !== '@angular/common,@angular/core,@neural-charts/web') throw Error('Unexpected Angular runtime dependencies');
 fs.writeFileSync(path.join(dist, 'package.json'), JSON.stringify(manifest, null, 2));
+fs.copyFileSync(path.join(root, 'LICENSE'), path.join(dist, 'LICENSE'));
 const pack = JSON.parse(execFileSync('npm', ['pack', '.', '--ignore-scripts', '--json', '--pack-destination', out], { cwd: dist, encoding: 'utf8' }))[0];
 const bytes = fs.readFileSync(path.join(out, pack.filename));
 fs.writeFileSync(path.join(out, 'package-receipt.json'), JSON.stringify({ file: pack.filename, sha256: createHash('sha256').update(bytes).digest('hex'), dependencies: manifest.dependencies, peers: manifest.peerDependencies, private: manifest.private }, null, 2));
