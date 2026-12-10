@@ -2,7 +2,7 @@ import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, Directive, ElementRef, inject, input, Renderer2, effect } from '@angular/core';
 
 export interface SvgNode { readonly tag: string; readonly attributes: Readonly<Record<string, string>>; readonly children: SvgNode[]; text: string; }
-const tags = new Set(['svg', 'title', 'desc', 'defs', 'clipPath', 'linearGradient', 'mask', 'filter', 'feMorphology', 'feGaussianBlur', 'pattern', 'stop', 'rect', 'g', 'path', 'circle', 'polygon', 'text', 'tspan']);
+const tags = new Set(['svg', 'title', 'desc', 'defs', 'clipPath', 'linearGradient', 'mask', 'filter', 'feMorphology', 'feGaussianBlur', 'pattern', 'stop', 'rect', 'g', 'path', 'circle', 'polygon', 'text', 'tspan', 'image']);
 const lastFallbackId = new WeakMap<Document, number>();
 
 export function fallbackSvgNamespace(): string {
@@ -26,6 +26,11 @@ function decode(value: string): string {
     return named[entity] ?? String.fromCodePoint(entity[2] === 'x' ? parseInt(entity.slice(3, -1), 16) : Number(entity.slice(2, -1)));
   });
 }
+function embeddedRaster(value: string): boolean {
+  if (value.length > 700_000) return false;
+  const match = /^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  return !!match && match[1]!.length >= 16 && match[1]!.length % 4 === 0;
+}
 /** Parses only our escaped SVG serializer, never consumer HTML. Angular owns every resulting node. */
 export function parseSvg(value: string, prefix?: string): SvgNode | undefined {
   const stack: SvgNode[] = []; let root: SvgNode | undefined;
@@ -37,8 +42,9 @@ export function parseSvg(value: string, prefix?: string): SvgNode | undefined {
       const attributes: Record<string, string> = {};
       for (const match of part.matchAll(/([\w:-]+)="([^"]*)"/g)) {
         const name = match[1]!, value = match[2]!;
-        if (/^on|^(?:href|src)$/i.test(name)) throw Error('UNSAFE_SERIALIZED_ATTRIBUTE');
         const decoded = decode(value);
+        const rasterLink = tag === 'image' && name === 'href' && embeddedRaster(decoded);
+        if ((/^on|(?:^|:)href$|^src$/i.test(name)) && !rasterLink) throw Error('UNSAFE_SERIALIZED_ATTRIBUTE');
         if ((name === 'mask' || name === 'filter') && !/^url\(#[\w.:-]+\)$/.test(decoded)) throw Error('UNSAFE_SERIALIZED_ATTRIBUTE');
         attributes[name] = prefix ? scopeReference(name, decoded, prefix) : decoded;
       }
@@ -87,6 +93,7 @@ export const SVG_TEMPLATE=`@if (tree(); as root) {
             @case ('rect') { <rect [ncSvgAttributes]="node.attributes" /> }
             @case ('circle') { <circle [ncSvgAttributes]="node.attributes" /> }
             @case ('polygon') { <polygon [ncSvgAttributes]="node.attributes" /> }
+            @case ('image') { <image [ncSvgAttributes]="node.attributes" /> }
             @case ('title') { <title [ncSvgAttributes]="node.attributes">{{node.text}}</title> }
             @case ('desc') { <desc [ncSvgAttributes]="node.attributes">{{node.text}}</desc> }
             @case ('text') { <text [ncSvgAttributes]="node.attributes">{{node.text}}<ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></text> }
