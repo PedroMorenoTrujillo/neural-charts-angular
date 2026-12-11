@@ -52,6 +52,19 @@ it('projects the heatmap edge filter and its local reference in the static SVG',
   expect(() => parseSvg('<svg><path filter="url(external.svg)"/></svg>')).toThrow('UNSAFE_SERIALIZED_ATTRIBUTE');
   fixture.destroy();
 });
+it('projects radial gradients and scopes fills to their local IDs', async () => {
+  const svg = '<svg><defs><radialGradient id="tint" r=".7"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#356FDA"/></radialGradient></defs><path fill="url(#tint)"/></svg>';
+  const fixture = TestBed.createComponent(StaticSvg);
+  fixture.componentRef.setInput('serialized',{status:'ok',value:svg});
+  fixture.detectChanges();
+  await fixture.whenStable();
+  const root = fixture.nativeElement.querySelector('svg');
+  const gradient = root.querySelector('radialGradient');
+  expect(gradient.namespaceURI).toBe('http://www.w3.org/2000/svg');
+  expect(gradient.querySelectorAll('stop')).toHaveLength(2);
+  expect(root.querySelector('path').getAttribute('fill')).toBe(`url(#${gradient.id})`);
+  fixture.destroy();
+});
 let createdViews=0,destroyedViews=0;
 @Directive({selector:'[contentProbe]'})
 class ContentProbe{constructor(){createdViews++;inject(DestroyRef).onDestroy(()=>destroyedViews++);}}

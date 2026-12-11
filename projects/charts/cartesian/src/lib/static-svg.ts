@@ -2,7 +2,7 @@ import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, Directive, ElementRef, inject, input, Renderer2, effect } from '@angular/core';
 
 export interface SvgNode { readonly tag: string; readonly attributes: Readonly<Record<string, string>>; readonly children: SvgNode[]; text: string; }
-const tags = new Set(['svg', 'title', 'desc', 'defs', 'clipPath', 'linearGradient', 'mask', 'filter', 'feMorphology', 'feGaussianBlur', 'pattern', 'stop', 'rect', 'g', 'path', 'circle', 'polygon', 'text', 'tspan', 'image']);
+const tags = new Set(['svg', 'title', 'desc', 'defs', 'clipPath', 'linearGradient', 'radialGradient', 'mask', 'filter', 'feMorphology', 'feGaussianBlur', 'pattern', 'stop', 'rect', 'g', 'path', 'circle', 'polygon', 'text', 'tspan', 'image']);
 const lastFallbackId = new WeakMap<Document, number>();
 
 export function fallbackSvgNamespace(): string {
@@ -83,6 +83,7 @@ export const SVG_TEMPLATE=`@if (tree(); as root) {
             @case ('defs') { <defs [ncSvgAttributes]="node.attributes"><ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></defs> }
             @case ('clipPath') { <clipPath [ncSvgAttributes]="node.attributes"><ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></clipPath> }
             @case ('linearGradient') { <linearGradient [ncSvgAttributes]="node.attributes"><ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></linearGradient> }
+            @case ('radialGradient') { <radialGradient [ncSvgAttributes]="node.attributes"><ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></radialGradient> }
             @case ('mask') { <mask [ncSvgAttributes]="node.attributes"><ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></mask> }
             @case ('filter') { <filter [ncSvgAttributes]="node.attributes"><ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }" /></filter> }
             @case ('feMorphology') { <feMorphology [ncSvgAttributes]="node.attributes" /> }
