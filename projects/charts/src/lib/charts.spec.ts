@@ -9,6 +9,20 @@ import type { ChartData,ChartContentPorts } from '@neural-charts/web';
 import { ɵStaticSvg as StaticSvg, ɵparseSvg as parseSvg } from '@neural-charts/angular/cartesian';
 
 const data = Object.freeze({ type: 'line', axes: { x: { type: 'linear' }, y: { type: 'linear' } }, series: [{ id: 's', name: 'Source', data: [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 1, y: 2 }] }] } as const satisfies ChartData);
+it('projects an embedded heatmap image into the static SVG', async () => {
+  const uri='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3iQAAAAASUVORK5CYII=';
+  const fixture=TestBed.createComponent(StaticSvg);
+  fixture.componentRef.setInput('serialized',{status:'ok',value:`<svg><image href="${uri}" x="8" y="12" width="30" height="20"/></svg>`});
+  fixture.detectChanges();
+  await fixture.whenStable();
+  const image=fixture.nativeElement.querySelector('svg image');
+  expect(image.namespaceURI).toBe('http://www.w3.org/2000/svg');
+  expect(image.getAttribute('href')).toBe(uri);
+  expect(image.getAttribute('width')).toBe('30');
+  expect(()=>parseSvg('<svg><image href="https://example.test/tile.png"/></svg>')).toThrow('UNSAFE_SERIALIZED_ATTRIBUTE');
+  expect(()=>parseSvg('<svg><image href="data:image/svg+xml;base64,AAAA"/></svg>')).toThrow('UNSAFE_SERIALIZED_ATTRIBUTE');
+});
+
 it('projects local heatmap masks into a namespaced static SVG', async () => {
   const svg = '<svg><defs><mask id="blend" maskContentUnits="objectBoundingBox"><rect width="1" height="1"/></mask></defs><rect mask="url(#blend)"/></svg>';
   const fixture = TestBed.createComponent(StaticSvg);
@@ -36,6 +50,19 @@ it('projects the heatmap edge filter and its local reference in the static SVG',
   expect(filter.querySelector('feGaussianBlur').getAttribute('stdDeviation')).toBe('2');
   expect(root.querySelector('path[filter]').getAttribute('filter')).toBe(`url(#${filter.id})`);
   expect(() => parseSvg('<svg><path filter="url(external.svg)"/></svg>')).toThrow('UNSAFE_SERIALIZED_ATTRIBUTE');
+  fixture.destroy();
+});
+it('projects radial gradients and scopes fills to their local IDs', async () => {
+  const svg = '<svg><defs><radialGradient id="tint" r=".7"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#356FDA"/></radialGradient></defs><path fill="url(#tint)"/></svg>';
+  const fixture = TestBed.createComponent(StaticSvg);
+  fixture.componentRef.setInput('serialized',{status:'ok',value:svg});
+  fixture.detectChanges();
+  await fixture.whenStable();
+  const root = fixture.nativeElement.querySelector('svg');
+  const gradient = root.querySelector('radialGradient');
+  expect(gradient.namespaceURI).toBe('http://www.w3.org/2000/svg');
+  expect(gradient.querySelectorAll('stop')).toHaveLength(2);
+  expect(root.querySelector('path').getAttribute('fill')).toBe(`url(#${gradient.id})`);
   fixture.destroy();
 });
 let createdViews=0,destroyedViews=0;

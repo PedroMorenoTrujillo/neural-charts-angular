@@ -17,7 +17,7 @@ type Viewport=Parameters<NonNullable<ChartMountOptions['onViewportChange']>>[0];
 const unavailableViewport = {status:'invalid',diagnostic:{code:'INVALID_CONFIG',reason:'BROWSER_CHART_REQUIRED',path:'options.viewport',message:'BROWSER_CHART_REQUIRED'}} as const;
 export const CHART_TEMPLATE=`
     <div #surface></div>
-    <section data-nc-ssr [hidden]="mounted()" [attr.aria-label]="serverTitle()" [attr.dir]="options().direction || 'ltr'" [attr.lang]="options().locale ?? 'en'">
+    <section data-nc-ssr [hidden]="mounted()" [attr.aria-label]="serverTitle()" [attr.dir]="options().direction || 'ltr'" [attr.lang]="options().messagesLocale ?? options().locale ?? 'en'">
       <div [style.overflow-x]="options().appearance?.minPlotWidth ? 'auto' : null">
         @if (serverSvg(); as svg) {
           <nc-static-svg [serialized]="svg" />
@@ -71,6 +71,8 @@ export abstract class ChartHost<T extends ChartData>{
   readonly content=input<ChartContentPorts>();
   readonly synchronization = input<ChartMountOptions['synchronization']>();
   readonly pointActivate = output<Activation>();
+  readonly networkNodeEdit = output<Parameters<NonNullable<ChartMountOptions['onNetworkNodeEdit']>>[0]>();
+  readonly plotActivate = output<Parameters<NonNullable<ChartMountOptions['onPlotActivate']>>[0]>();
   readonly hiddenSeriesChange = output<readonly string[]>();
   readonly selectionChange = output<readonly ChartPointId[]>();
   readonly viewportChange: OutputEmitterRef<Viewport> = output<Viewport>();
@@ -99,7 +101,7 @@ export abstract class ChartHost<T extends ChartData>{
   // hidden chart after the browser owner has taken over.
   private retainedProjection: Readonly<{data:T;options:ChartOptions;planningPorts:ChartPlanningPorts|undefined;content:ChartContentPorts|undefined}>|undefined;
   protected readonly ssrProjection = computed(() => this.mounted() && this.retainedProjection ? this.retainedProjection : {data:this.data(),options:this.options(),planningPorts:this.planningPorts(),content:this.contentPorts()});
-  protected readonly table = computed(() => { if(this.skipClientFallback())return;const {data, options} = this.ssrProjection(); return describeChartData(data, options.hiddenSeriesIds ?? [], options.locale, {offset: 0, limit: 100}); });
+  protected readonly table = computed(() => { if(this.skipClientFallback())return;const {data, options} = this.ssrProjection(); return describeChartData(data, options.hiddenSeriesIds ?? [], options.locale, {offset: 0, limit: 100}, options.messages); });
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
   private readonly destroyRef = inject(DestroyRef);
   private controller: ChartController | undefined;
@@ -128,6 +130,8 @@ export abstract class ChartHost<T extends ChartData>{
     const result = this.createController(this.surface().nativeElement, data, options, {
       instanceId, ...(synchronization ? { synchronization } : {}),...(content!==undefined?{content}:{}),
       onPointActivate: value => { if (!this.destroyRef.destroyed) this.pointActivate.emit(value); },
+      onNetworkNodeEdit: value => { if (!this.destroyRef.destroyed) this.networkNodeEdit.emit(value); },
+      onPlotActivate: value => { if (!this.destroyRef.destroyed) this.plotActivate.emit(value); },
       onHiddenSeriesChange: value => { if (!this.destroyRef.destroyed) this.hiddenSeriesChange.emit(value); },
       onSelectionChange: value => { if (!this.destroyRef.destroyed) this.selectionChange.emit(value); },
       onViewportChange: value => { if (!this.destroyRef.destroyed) this.viewportChange.emit(value); },
